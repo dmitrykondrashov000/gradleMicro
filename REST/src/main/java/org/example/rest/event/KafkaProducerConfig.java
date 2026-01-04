@@ -18,11 +18,7 @@ public class KafkaProducerConfig {
     @Bean
     public ProducerFactory<String, UserEvent> producerFactory(ObjectMapper objectMapper) {
         Map<String, Object> props = new HashMap<>();
-<<<<<<< HEAD
-        props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
-=======
         props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, "kafka:9092");
->>>>>>> af3f9d5 (dokerfiles и запуск с докеркомпоз)
         JsonSerializer<UserEvent> serializer = new JsonSerializer<>(objectMapper);
         serializer.setAddTypeInfo(false);
 

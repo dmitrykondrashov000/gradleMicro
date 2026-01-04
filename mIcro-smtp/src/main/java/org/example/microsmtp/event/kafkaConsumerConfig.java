@@ -18,11 +18,7 @@ public class kafkaConsumerConfig {
     @Bean
     public ConsumerFactory<String, UserEvent> consumerFactory(ObjectMapper mapper) {
         Map<String, Object> props = new HashMap<>();
-<<<<<<< HEAD
-        props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "localhost:9092");
-=======
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, "kafka:9092");
->>>>>>> af3f9d5 (dokerfiles и запуск с докеркомпоз)
         props.put(ConsumerConfig.GROUP_ID_CONFIG, "notification-service");
         props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
         props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, JsonDeserializer.class);
