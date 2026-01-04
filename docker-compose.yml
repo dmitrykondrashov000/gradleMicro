@@ -1,0 +1,144 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: user_db
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "585-585-585"
+      POSTGRES_DB: testdb
+    ports:
+      - "5455:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+
+  kafka-init:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: kafka-init
+    depends_on:
+      - kafka
+    entrypoint: ["/bin/sh", "-c"]
+    command: |
+      echo "Waiting for Kafka..." &&
+      cub kafka-ready -b kafka:9092 1 30 &&
+      echo "Creating topic user-events-json111" &&
+      kafka-topics.sh \
+        --bootstrap-server kafka:9092 \
+        --create \
+        --if-not-exists \
+        --topic user-events-json111 \
+        --partitions 1 \
+        --replication-factor 1
+
+  mailhog:
+    image: mailhog/mailhog
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  discovery:
+    build: ./eureka-server
+    ports:
+      - "8081:8081"
+
+  config:
+    build: ./config-server
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8083/actuator/health" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      - discovery
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery:8081/eureka
+
+  gateway:
+    build: ./gateway
+    ports:
+      - "8888:8888"
+    depends_on:
+      discovery:
+        condition: service_started
+      config:
+        condition: service_healthy
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery:8081/eureka
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config:8083
+
+  user-service:
+    build: ./REST
+    depends_on:
+      postgres:
+        condition: service_started
+      discovery:
+        condition: service_started
+      config:
+        condition: service_healthy
+
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/testdb
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: 585-585-585
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery:8081/eureka
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config:8083
+
+  notification-service:
+    build: ./micro-smtp
+    depends_on:
+     config:
+        condition: service_healthy
+     kafka:
+        condition: service_started
+     discovery:
+        condition: service_started
+     mailhog:
+        condition: service_started
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_MAIL_HOST: mailhog
+      SPRING_MAIL_PORT: 1025
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery:8081/eureka
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config:8083
+
+
+
+volumes:
+  db_data:
